@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>AI Image Recognition</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.12.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/particles.js@2.0.0/particles.min.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+
+body {
+    margin: 0;
+    background: #090a0f;
+    min-height: 100vh;
+    overflow-y: auto;
+}
+
+#particles-js {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+}
+
+.container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 20px;
+
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 24px;
+    align-items: start;
+}
+
+.card {
+    padding: 26px;
+    border-radius: 18px;
+    background: rgba(255,255,255,0.18);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 30px 60px rgba(0,0,0,0.45);
+    color: #fff;
+    text-align: center;
+}
+
+h2 {
+    margin: 0;
+}
+
+.creator {
+    font-size: 13px;
+    opacity: 0.75;
+    margin-top: 4px;
+    margin-bottom: 18px;
+}
+
+.subtitle {
+    font-size: 14px;
+    opacity: 0.85;
+    margin-bottom: 22px;
+}
+
+.upload {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 20px;
+    border-radius: 16px;
+    cursor: pointer;
+    background: linear-gradient(
+        135deg,
+        rgba(138,180,248,0.35),
+        rgba(186,104,200,0.35)
+    );
+    border: 1px solid rgba(255,255,255,0.35);
+    transition: 0.25s;
+}
+
+.upload.dragover {
+    background: rgba(255,255,255,0.08);
+    border: 1px dashed #8ab4f8;
+}
+
+.upload:hover {
+    transform: translateY(-2px);
+}
+
+input[type="file"] {
+    display: none;
+}
+
+#preview {
+    width: 100%;
+    max-height: 260px;
+    object-fit: contain;
+    margin-top: 18px;
+    border-radius: 14px;
+    display: none;
+}
+
+.result {
+    margin-top: 18px;
+    background: rgba(255,255,255,0.14);
+    padding: 14px;
+    border-radius: 14px;
+    display: none;
+}
+
+.bar {
+    height: 8px;
+    background: rgba(255,255,255,0.3);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-top: 8px;
+}
+
+.bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #8ab4f8, #ba68c8);
+    width: 0%;
+}
+
+.history-panel {
+    padding: 16px;
+    border-radius: 16px;
+    background: rgba(255,255,255,0.10);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+}
+
+.history-panel h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    text-align: center;
+    opacity: 0.9;
+}
+
+.history-list {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.history-item {
+    display: grid;
+    grid-template-columns: 42px 1fr;
+    gap: 8px;
+    align-items: center;
+    background: rgba(255,255,255,0.12);
+    padding: 6px;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+}
+
+.history-item img {
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+@media (max-width: 820px) {
+    .container {
+        grid-template-columns: 1fr;
+    }
+
+    .history-list {
+        max-height: 200px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="particles-js"></div>
+
+<div class="container">
+
+    <div class="card">
+        <h2>AI Image Recognition</h2>
+        <div class="creator">by Sebastian Maximus Chandra 12-4/26</div>
+        <div class="subtitle">Klasifikasi sampah(Metal Can, Plastic, Cardboard, Glass) berbasis AI</div>
+
+        <label class="upload" id="dropArea">
+            <div style="font-size:28px;">🌌</div>
+            <strong>Upload / Drag Gambar</strong>
+            <span style="font-size:13px; opacity:0.85;">JPG / PNG / JPEG / URL</span>
+            <input type="file" accept="image/*" onchange="handleFile(event)">
+        </label>
+
+        <img id="preview">
+
+        <div class="result" id="resultBox">
+            <h3 id="label"></h3>
+            <div id="confidence"></div>
+            <div class="bar">
+                <div class="bar-fill" id="barFill"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="history-panel">
+        <h3>Riwayat</h3>
+        <div class="history-list" id="historyList"></div>
+    </div>
+
+</div>
+
+<script>
+particlesJS("particles-js", {
+    particles:{
+        number:{value:80},
+        color:{value:["#ffffff","#8ab4f8","#ba68c8"]},
+        opacity:{value:0.7,random:true},
+        size:{value:2,random:true},
+        move:{speed:0.3,direction:"top",out_mode:"out"}
+    }
+});
+
+const MODEL_URL = "https://teachablemachine.withgoogle.com/models/QPLf1qb3K/";
+let model;
+
+tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json")
+    .then(m => model = m);
+
+function runPrediction(img) {
+    model.predict(img).then(predictions => {
+        const best = predictions.reduce((a,b) =>
+            a.probability > b.probability ? a : b
+        );
+        const percent = (best.probability * 100).toFixed(2);
+
+        document.getElementById("label").innerText = best.className;
+        document.getElementById("confidence").innerText = percent + "%";
+        document.getElementById("barFill").style.width = percent + "%";
+        document.getElementById("resultBox").style.display = "block";
+
+        addHistory(img.src, best.className, percent);
+    });
+}
+
+function handleFile(event) {
+    const img = document.getElementById("preview");
+    img.src = URL.createObjectURL(event.target.files[0]);
+    img.style.display = "block";
+    img.onload = () => runPrediction(img);
+}
+
+function addHistory(img, label, percent) {
+    const item = document.createElement("div");
+    item.className = "history-item";
+    item.innerHTML = `
+        <img src="${img}">
+        <div><b>${label}</b><br>${percent}%</div>
+    `;
+    document.getElementById("historyList").prepend(item);
+}
+
+const dropArea = document.getElementById("dropArea");
+
+dropArea.addEventListener("dragover", e => {
+    e.preventDefault();
+    dropArea.classList.add("dragover");
+});
+
+dropArea.addEventListener("dragleave", () => {
+    dropArea.classList.remove("dragover");
+});
+
+dropArea.addEventListener("drop", e => {
+    e.preventDefault();
+    dropArea.classList.remove("dragover");
+
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        handleFile({ target: { files } });
+    } else {
+        let url = e.dataTransfer.getData("text/uri-list") ||
+                  e.dataTransfer.getData("text/plain");
+
+        if (url.match(/\.(jpeg|jpg|png|gif)$/i)) {
+            const img = document.getElementById("preview");
+            const tmp = new Image();
+            tmp.crossOrigin = "anonymous";
+            tmp.src = url;
+            tmp.onload = () => {
+                img.src = url;
+                img.style.display = "block";
+                runPrediction(img);
+            };
+            tmp.onerror = () =>
+                alert("Gagal load gambar. Pastikan URL mendukung CORS");
+        } else {
+            alert("Drag file lokal atau URL gambar yang valid");
+        }
+    }
+});
+</script>
+
+</body>
+</html>
